@@ -2,7 +2,9 @@
 
 将随附 `fastboot.zip` 的 Windows 批处理流程移植到 SwiftUI + Rust，供 LiveContainer 导入。界面为中文，包含写入、配对、调试、日志四页。手机端通过现有 LocalDevVPN 连接本机，无须 Windows Python 或 iTunes。
 
-固定载荷适用：**iPhone 14 Pro（iPhone15,2 / D73）· iOS 27.0.1 · 中国联通**。原生层在写入之前检查机型与版本；其他设备会停止。PRI 来源为原包内的 15 Pro 载荷，保留原工具中改名和修改后的键值。
+固定载荷适用：**iPhone 14 Pro（iPhone15,2 / D73）· iOS 27.0.1 · 中国联通**。原生层在写入之前检查机型与版本；其他设备会停止。
+
+PRI 载荷机型在「调试」页顶部的“目标机型”中选择：**iPhone 15 Pro / 16 Pro / 17 Pro**（默认 15 Pro）。三套载荷分别来自 iOS 27.2 beta 3 的 73.0 联通包，按 D73 文件命名规则移植，版本号 6.0.161 / 6.0.163 / 6.0.164。选择对完整模式、普通模式和所有写入类调试项生效；目标设备始终是 D73，只替换 PRI 内容。每套载荷自带 `payloads.json` 的 SHA-384 清单，写入前逐项校验。
 
 ## 手机使用
 
@@ -49,7 +51,7 @@ bash scripts/build-ipa.sh
 
 ## 1.0.3 普通模式与路由重试
 
-普通模式按最新要求仅执行：写入两个 Overlay → 重载 CommCenter → 结束。完整模式仍保留重载后的补写，调试选项不变。
+普通模式仅执行：写入两个 Overlay → 重载 CommCenter → 结束。1.0.4 起完整模式也去掉了重载后的 Overlay 补写，两种模式都以重载 CommCenter 结束，调试选项不变。
 
 针对飞行模式下 TCP 报 Network is unreachable，连接遇到系统无路由时才重新枚举活动 IPv4 VPN 接口，优先选择目标地址匹配的 utun/ipsec 接口，并对该 socket 使用 IP_BOUND_IF 重试。初始配对、兼容 RemoteXPC 和后续 TLS socket 使用相同逻辑；不修改系统路由，也不更改 VPN 配置。端口被拒绝或配对校验错误不会触发这个重试。总建链时间允许 30 秒，覆盖底层 18 秒重试预算。
 

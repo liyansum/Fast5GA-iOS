@@ -1,0 +1,38 @@
+{
+  "Unicom_cn_73.0_original.ipcc": {
+    "sha384": "cc53ebdec981b11d836c498e18ca567ed5442b8c829904602b5b27fde3896a7e5130ad61d85db7b4c3b3ddc6f7260825",
+    "size": 16050
+  },
+  "unicom.der.pri": {
+    "sha384": "0dc4b2189de62952c63179118f433fa981be8cb1a46ebcd80d0b38176d2999d9039062b7e1e9f40392c23ef1e73ba2bb",
+    "size": 15004
+  },
+  "unicom_72.0.1.plist": {
+    "sha384": "1301f93d6f93271eea41ed246fbb898933240b923106a42b556e9060d4be357676c19f030611d7ea60427d95a4dc597f",
+    "size": 8668
+  },
+  "unicom_73.0.plist": {
+    "sha384": "1301f93d6f93271eea41ed246fbb898933240b923106a42b556e9060d4be357676c19f030611d7ea60427d95a4dc597f",
+    "size": 8668
+  },
+  "unicom_Info.plist": {
+    "sha384": "582a9492b930facda2bd45d4ca59e5d95452c202f1f3b03f822cbc84272c62776910c670a525c1f20352fcb00ad2df8e",
+    "size": 401
+  },
+  "unicom_carrier.plist": {
+    "sha384": "0fe9d9116b6d6d66d167ada3ba8baae1527a6b0a9b7a0ac435887b1108646531ccc835e49fbc89d1a08a6606859866b0",
+    "size": 8317
+  },
+  "unicom_common_signature.plist": {
+    "sha384": "bbfc8079c30e1654084e9c1ccf66d3c661636e3f34dbd87e07410fda20df91c47ab1a45524fe74d0f5a78070debfcc30",
+    "size": 448
+  },
+  "unicom_overrides.plist": {
+    "sha384": "32adfe78e7bcceccf04482ea964df962c3947900d0151945b4d299bcfb01ebe1818a81e49a4f873fca6d07c0395ea8b0",
+    "size": 753
+  },
+  "unicom_signature.plist": {
+    "sha384": "5629c1c140dd497dcfc29fd031420ff2514678d599d1e841b57368b45ca29717eeba5918c8bda566b58b18ffd76f2567",
+    "size": 898
+  }
+}

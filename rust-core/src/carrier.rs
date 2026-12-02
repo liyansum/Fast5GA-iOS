@@ -64,8 +64,6 @@ fn plan(mode: &str) -> Result<Vec<Step>, String> {
             Write(6),
             Write(7),
             Reload,
-            Write(6),
-            Write(7),
         ],
         "normal" => vec![Write(6), Write(7), Reload],
         "debug_ipcc" => vec![Install],
@@ -103,7 +101,30 @@ fn payloads(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     {
         return Err("原版 IPCC 不匹配".into());
     }
-    if hex::encode(Sha384::digest(&files["unicom.der.pri"])) != "6bec2675e57b65327b396c0306f80e60e434552c4de52aed79174b0cd58ecdc8199a223b726e90610b3a7383ec4d7524" { return Err("15 Pro PRI 载荷不匹配".into()); }
+    // PRI is model-specific. Each payload directory ships a complete signed set;
+    // its hash is already covered by payloads.json above. Validate that the PRI
+    // is one of the supported models and that every plist agrees on its version.
+    const PRI_HASHES: [&str; 3] = [
+        "6bec2675e57b65327b396c0306f80e60e434552c4de52aed79174b0cd58ecdc8199a223b726e90610b3a7383ec4d7524", // 15 Pro
+        "0dc4b2189de62952c63179118f433fa981be8cb1a46ebcd80d0b38176d2999d9039062b7e1e9f40392c23ef1e73ba2bb", // 16 Pro
+        "a95ef13fa1bc53c76215c11c0b4a14cfbab75f5e4dd2ea553266affdf1acd1dabd7d44b824ce78b2d70cd9b8abcb16fd", // 17 Pro
+    ];
+    let pri_hash = hex::encode(Sha384::digest(&files["unicom.der.pri"]));
+    if !PRI_HASHES.contains(&pri_hash.as_str()) {
+        return Err(format!("PRI 载荷不受支持：{}", &pri_hash[..16]));
+    }
+
+    let overrides = plist::Value::from_reader(io::Cursor::new(&files["unicom_overrides.plist"]))
+        .map_err(err)?;
+    let overrides = overrides.as_dictionary().ok_or("Overrides 格式不符")?;
+    let pri_version = overrides
+        .get("DerPriFileVersion")
+        .and_then(|v| v.as_string())
+        .ok_or("Overrides 缺少 DerPriFileVersion")?;
+    if !["6.0.161", "6.0.163", "6.0.164"].contains(&pri_version) {
+        return Err(format!("不受支持的 PRI 版本：{pri_version}"));
+    }
+
     for name in ["unicom_72.0.1.plist", "unicom_73.0.plist"] {
         let p = plist::Value::from_reader(io::Cursor::new(&files[name])).map_err(err)?;
         let p = p.as_dictionary().ok_or("Overlay 格式不符")?;
@@ -113,7 +134,7 @@ fn payloads(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
                 BUNDLE.trim_start_matches('/')
             );
         if p.get("DerPriFileName").and_then(|v| v.as_string()) != Some(traversal.as_str())
-            || p.get("DerPriFileVersion").and_then(|v| v.as_string()) != Some("6.0.161")
+            || p.get("DerPriFileVersion").and_then(|v| v.as_string()) != Some(pri_version)
             || p.get("DataIndicatorOverrideForNRMmwave")
                 .and_then(|v| v.as_string())
                 != Some("NRCA")
@@ -883,8 +904,9 @@ mod tests {
             ]
         );
         let full = plan("full").unwrap();
-        assert_eq!(full.len(), 12);
-        assert_eq!(&full[9..], &[Step::Reload, Step::Write(6), Step::Write(7)]);
+        assert_eq!(full.len(), 10);
+        assert_eq!(&full[8..], &[Step::Write(7), Step::Reload]);
+        assert_eq!(plan("normal").unwrap(), vec![Step::Write(6), Step::Write(7), Step::Reload]);
         assert_eq!(plan("debug_reload").unwrap(), vec![Step::Reload]);
         assert_eq!(
             plan("debug_bundle").unwrap(),

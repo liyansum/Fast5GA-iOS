@@ -145,6 +145,15 @@ private struct DebugView: View {
     var body: some View {
         Canvas(title: "调试选项") {
             Text("每次只执行所选项目，顺序与批处理菜单一致。").font(.subheadline).foregroundStyle(.secondary)
+            Surface {
+                Label("目标机型", systemImage: "iphone").font(.headline)
+                Picker("PRI 载荷机型", selection: $model.selectedModel) {
+                    ForEach(Array(AppModel.models.keys.sorted()), id: \.self) { key in
+                        Text(AppModel.models[key] ?? key).tag(key)
+                    }
+                }.pickerStyle(.segmented).disabled(model.busy)
+                Text("选择后，完整/普通模式与所有调试写入都使用该机型的 PRI 载荷。目标设备为 iPhone 14 Pro（D73），仅 PRI 内容按机型替换。").font(.caption).foregroundStyle(.secondary)
+            }
             if model.busy { ProgressCard() }
             ForEach(Operation.debug) { op in OperationButton(operation: op, accent: .mint) }
             Surface { Label("恢复原版", systemImage: "arrow.uturn.backward").font(.headline); Text("执行“加载原版 73.0 IPCC”后手动重启手机。程序不会自动重启设备。").font(.subheadline).foregroundStyle(.secondary) }

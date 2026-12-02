@@ -58,6 +58,10 @@ final class AppModel: ObservableObject {
     @Published var network = NetworkSnapshot.read()
     @Published var targetHost = UserDefaults.standard.string(forKey: "deviceIP") ?? "10.7.0.1"
     @Published var targetPort = UserDefaults.standard.string(forKey: "remotePairingPort") ?? ""
+    @Published var selectedModel = UserDefaults.standard.string(forKey: "selectedModel") ?? "Pro15" {
+        didSet { UserDefaults.standard.set(selectedModel, forKey: "selectedModel") }
+    }
+    static let models = ["Pro15": "iPhone 15 Pro", "Pro16": "iPhone 16 Pro", "Pro17": "iPhone 17 Pro"]
     private let portResolver = RemotePairingPortResolver()
     @Published var lastResult = UserDefaults.standard.string(forKey: "lastResult") ?? "尚未执行"
     let pairing = PairingManager()
@@ -113,10 +117,12 @@ final class AppModel: ObservableObject {
         catch { notify(error.localizedDescription); return }
         var address = in_addr()
         guard inet_pton(AF_INET, targetHost, &address) == 1 else { notify("Device IP 格式不正确。"); return }
-        guard let resources = Optional(Bundle.main.bundleURL.appendingPathComponent("CarrierPayloads")),
-              FileManager.default.fileExists(atPath: resources.appendingPathComponent("payloads.json").path) else {
-            notify("应用载荷不完整，请重新导入完整 IPA。"); return
+        let resources = Bundle.main.bundleURL.appendingPathComponent("CarrierPayloads", isDirectory: true)
+            .appendingPathComponent(selectedModel, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: resources.appendingPathComponent("payloads.json").path) else {
+            notify("机型载荷不完整（\(selectedModel)），请重新导入完整 IPA。"); return
         }
+        append("目标机型：\(Self.models[selectedModel] ?? selectedModel) · PRI 载荷 \(selectedModel)")
         UserDefaults.standard.set(targetHost, forKey: "deviceIP")
         UserDefaults.standard.set(targetPort, forKey: "remotePairingPort")
         busy = true; connected = false; progress = 0; current = title
