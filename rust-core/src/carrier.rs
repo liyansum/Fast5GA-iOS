@@ -956,11 +956,10 @@ mod tests {
     }
     #[test]
     fn bundled_payloads_valid() {
-        payloads(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../App/CarrierPayloads")
-                .as_path(),
-        )
-        .unwrap();
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../App/CarrierPayloads");
+        for model in ["Pro15", "Pro16", "Pro17"] {
+            payloads(base.join(model).as_path())
+                .unwrap_or_else(|e| panic!("{model}: {e}"));
+        }
     }
 }
