@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import plistlib
+import re
 import shutil
 import sys
 import zipfile
@@ -24,13 +25,29 @@ PAYLOADS = ROOT / "App" / "CarrierPayloads"
 ZIP_PATH = Path(r"C:\Users\Yan\Downloads\Telegram Desktop\运营商IPCC_73.0.zip")
 
 TARGET = "D73_D74_D27_D28"
-VERSIONS = {"Pro16": "6.0.163", "Pro17": "6.0.164"}
 ZIP_KEYS = {
+    "Pro15": (None, "D83_D84_D37_D38"),
     "Pro16": ("iPhone16 73.0/Unicom_cn.ipcc", "D93_D94_D47_D48"),
     "Pro17": ("iPhone17 73.0/Unicom_cn.ipcc", "V53_V54_V57"),
 }
 BASE = "Payload/Unicom_cn.bundle/"
 OVERLAY_KEYS = ["unicom_72.0.1.plist", "unicom_73.0.plist"]
+
+
+def pri_version(data: bytes) -> str:
+    """Read the PRI Revision field embedded in the DER file."""
+    marker = b"PRI Revision"
+    i = data.find(marker)
+    if i < 0:
+        raise ValueError("PRI Revision not found")
+    rest = data[i + len(marker):]
+    # after the marker: 9f a7 12 <len> <version bytes>
+    m = re.match(rb"\x9f\xa7\x12(.)", rest)
+    if not m:
+        raise ValueError("PRI Revision TLV not found")
+    n = m.group(1)[0]
+    start = i + len(marker) + len(m.group(0))
+    return rest[len(m.group(0)):][:n].decode("ascii")
 
 
 def sha384(b: bytes) -> str:
@@ -47,11 +64,20 @@ def main() -> int:
         return 1
 
     zf = zipfile.ZipFile(ZIP_PATH)
-    src15 = PAYLOADS
+    # Pro15 is the reference set already in the repo; copy it verbatim.
+    src15 = PAYLOADS / "Pro15"
+    if not (src15 / "payloads.json").exists():
+        print(f"missing reference payload set: {src15}", file=sys.stderr)
+        return 1
 
     for model in ("Pro15", "Pro16", "Pro17"):
         out = PAYLOADS / model
         out.mkdir(parents=True, exist_ok=True)
+
+        if model == "Pro15":
+            # Reference set: leave byte-for-byte untouched.
+            print(f"{model}: reference set, unchanged")
+            continue
 
         # 1. original IPCC (shared by all models)
         shutil.copy2(src15 / "Unicom_cn_73.0_original.ipcc", out / "Unicom_cn_73.0_original.ipcc")
@@ -61,35 +87,33 @@ def main() -> int:
         for name in ("unicom_carrier.plist", "unicom_common_signature.plist", "unicom_Info.plist"):
             shutil.copy2(src15 / name, out / name)
 
-        if model == "Pro15":
-            # keep the existing 15 Pro payloads byte-for-byte
-            for name in ("unicom.der.pri", "unicom_overrides.plist", "unicom_signature.plist",
-                         "unicom_72.0.1.plist", "unicom_73.0.plist"):
-                shutil.copy2(src15 / name, out / name)
-        else:
-            zip_name, original_key = ZIP_KEYS[model]
-            inner = zipfile.ZipFile(io.BytesIO(zf.read(zip_name)))
-            pri = inner.read(BASE + f"overrides_{original_key}.der.pri")
-            (out / "unicom.der.pri").write_bytes(pri)
+        zip_name, original_key = ZIP_KEYS[model]
+        inner = zipfile.ZipFile(io.BytesIO(zf.read(zip_name)))
+        pri = inner.read(BASE + f"overrides_{original_key}.der.pri")
+        (out / "unicom.der.pri").write_bytes(pri)
 
-            overrides = plistlib.loads(inner.read(BASE + f"overrides_{original_key}.plist"))
-            overrides["DerPriFileName"] = overrides["DerPriFileName"].replace(original_key, TARGET)
-            overrides["DerPriFileVersion"] = VERSIONS[model]
-            (out / "unicom_overrides.plist").write_bytes(binary_plist(overrides))
+        # The PRI carries its own revision string. Use it as the single source
+        # of truth for all plists; never hardcode a different version.
+        version = pri_version(pri)
 
-            signature = plistlib.loads(
-                inner.read(BASE + f"signatures/overrides_{original_key}.plist")
-            )
-            signature = {
-                k.replace(original_key, TARGET): v for k, v in signature.items()
-            }
-            (out / "unicom_signature.plist").write_bytes(binary_plist(signature))
+        overrides = plistlib.loads(inner.read(BASE + f"overrides_{original_key}.plist"))
+        overrides["DerPriFileName"] = overrides["DerPriFileName"].replace(original_key, TARGET)
+        overrides["DerPriFileVersion"] = version
+        (out / "unicom_overrides.plist").write_bytes(binary_plist(overrides))
 
-            # overlays: reuse the repository's modified overlays, only bump the PRI version
-            for name in OVERLAY_KEYS:
-                plist = plistlib.loads((src15 / name).read_bytes())
-                plist["DerPriFileVersion"] = VERSIONS[model]
-                (out / name).write_bytes(binary_plist(plist))
+        signature = plistlib.loads(
+            inner.read(BASE + f"signatures/overrides_{original_key}.plist")
+        )
+        signature = {k.replace(original_key, TARGET): v for k, v in signature.items()}
+        (out / "unicom_signature.plist").write_bytes(binary_plist(signature))
+
+        # overlays: reuse the repository's modified overlays, set the PRI's own version
+        for name in OVERLAY_KEYS:
+            plist = plistlib.loads((src15 / name).read_bytes())
+            plist["DerPriFileVersion"] = version
+            (out / name).write_bytes(binary_plist(plist))
+
+        print(f"{model}: PRI revision {version}")
 
         # 3. manifest
         manifest = {}
@@ -103,7 +127,7 @@ def main() -> int:
         (out / "payloads.json").write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
         )
-        print(f"{model}: {len(manifest)} files, version {manifest.get('unicom_overrides.plist', {}).get('size')}")
+        print(f"{model}: {len(manifest)} files in manifest")
     return 0
 
 

@@ -8,11 +8,11 @@
     "size": 15004
   },
   "unicom_72.0.1.plist": {
-    "sha384": "1301f93d6f93271eea41ed246fbb898933240b923106a42b556e9060d4be357676c19f030611d7ea60427d95a4dc597f",
+    "sha384": "6f221cc45a810d12776e0167f799c6c16fe424009dbbbdb0995ab13e75ba83fee5f390bef9187b4e5290d06906f2e667",
     "size": 8668
   },
   "unicom_73.0.plist": {
-    "sha384": "1301f93d6f93271eea41ed246fbb898933240b923106a42b556e9060d4be357676c19f030611d7ea60427d95a4dc597f",
+    "sha384": "6f221cc45a810d12776e0167f799c6c16fe424009dbbbdb0995ab13e75ba83fee5f390bef9187b4e5290d06906f2e667",
     "size": 8668
   },
   "unicom_Info.plist": {
@@ -28,7 +28,7 @@
     "size": 448
   },
   "unicom_overrides.plist": {
-    "sha384": "32adfe78e7bcceccf04482ea964df962c3947900d0151945b4d299bcfb01ebe1818a81e49a4f873fca6d07c0395ea8b0",
+    "sha384": "408b320033414d1e14f9585bfa81ee536785b81c1256f5ce0e5615562476b2f34da759efaab17ef8dfb919653b5403a3",
     "size": 753
   },
   "unicom_signature.plist": {

@@ -80,6 +80,27 @@ struct HashEntry {
     size: usize,
     sha384: String,
 }
+
+/// Read `PRI Revision` from the DER payload: the marker is followed by
+/// `9f a7 12 <len> <ascii version>`.
+fn pri_revision(data: &[u8]) -> Result<&str, String> {
+    const MARKER: &[u8] = b"PRI Revision";
+    let i = data
+        .windows(MARKER.len())
+        .position(|w| w == MARKER)
+        .ok_or("der.pri 缺少 PRI Revision")?;
+    let rest = &data[i + MARKER.len()..];
+    if rest.len() < 4 || rest[..3] != [0x9f, 0xa7, 0x12] {
+        return Err("PRI Revision TLV 格式异常".into());
+    }
+    let n = rest[3] as usize;
+    if rest.len() < 4 + n {
+        return Err("PRI Revision 长度异常".into());
+    }
+    std::str::from_utf8(&rest[4..4 + n])
+        .map_err(|_| "PRI Revision 非 ASCII".into())
+}
+
 fn payloads(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let manifest: BTreeMap<String, HashEntry> =
         serde_json::from_slice(&std::fs::read(dir.join("payloads.json")).map_err(err)?)
@@ -109,9 +130,18 @@ fn payloads(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
         "0dc4b2189de62952c63179118f433fa981be8cb1a46ebcd80d0b38176d2999d9039062b7e1e9f40392c23ef1e73ba2bb", // 16 Pro
         "a95ef13fa1bc53c76215c11c0b4a14cfbab75f5e4dd2ea553266affdf1acd1dabd7d44b824ce78b2d70cd9b8abcb16fd", // 17 Pro
     ];
-    let pri_hash = hex::encode(Sha384::digest(&files["unicom.der.pri"]));
+    let pri_bytes = &files["unicom.der.pri"];
+    let pri_hash = hex::encode(Sha384::digest(pri_bytes));
     if !PRI_HASHES.contains(&pri_hash.as_str()) {
         return Err(format!("PRI 载荷不受支持：{}", &pri_hash[..16]));
+    }
+
+    // Read the authoritative PRI Revision from the DER itself. The plists must
+    // agree with it; a hardcoded plist version could silently diverge from the
+    // actual PRI (15 Pro and 16 Pro both carry 6.0.161).
+    let embedded_version = pri_revision(pri_bytes)?;
+    if !["6.0.161", "6.0.164"].contains(&embedded_version) {
+        return Err(format!("不受支持的 PRI 内部版本：{embedded_version}"));
     }
 
     let overrides = plist::Value::from_reader(io::Cursor::new(&files["unicom_overrides.plist"]))
@@ -121,8 +151,10 @@ fn payloads(dir: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
         .get("DerPriFileVersion")
         .and_then(|v| v.as_string())
         .ok_or("Overrides 缺少 DerPriFileVersion")?;
-    if !["6.0.161", "6.0.163", "6.0.164"].contains(&pri_version) {
-        return Err(format!("不受支持的 PRI 版本：{pri_version}"));
+    if pri_version != embedded_version {
+        return Err(format!(
+            "PRI 版本不一致：der.pri={embedded_version}, overrides={pri_version}"
+        ));
     }
 
     for name in ["unicom_72.0.1.plist", "unicom_73.0.plist"] {

@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
 """Offline parity check against the supplied batch script's frozen operation plan."""
-import hashlib, json, plistlib, zipfile, io
+import hashlib, json, plistlib, zipfile, io, re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 base = root / "App" / "CarrierPayloads"
 MODELS = {
-    "Pro15": ("6.0.161", "6bec2675e57b65327b396c0306f80e60e434552c4de52aed79174b0cd58ecdc8199a223b726e90610b3a7383ec4d7524"),
-    "Pro16": ("6.0.163", "0dc4b2189de62952c63179118f433fa981be8cb1a46ebcd80d0b38176d2999d9039062b7e1e9f40392c23ef1e73ba2bb"),
-    "Pro17": ("6.0.164", "a95ef13fa1bc53c76215c11c0b4a14cfbab75f5e4dd2ea553266affdf1acd1dabd7d44b824ce78b2d70cd9b8abcb16fd"),
+    "Pro15": "6bec2675e57b65327b396c0306f80e60e434552c4de52aed79174b0cd58ecdc8199a223b726e90610b3a7383ec4d7524",
+    "Pro16": "0dc4b2189de62952c63179118f433fa981be8cb1a46ebcd80d0b38176d2999d9039062b7e1e9f40392c23ef1e73ba2bb",
+    "Pro17": "a95ef13fa1bc53c76215c11c0b4a14cfbab75f5e4dd2ea553266affdf1acd1dabd7d44b824ce78b2d70cd9b8abcb16fd",
 }
+SUPPORTED_VERSIONS = {"6.0.161", "6.0.164"}
+
+
+def pri_version(data: bytes) -> str:
+    """Read the authoritative PRI Revision from the DER payload itself."""
+    m = re.search(rb"PRI Revision\x9f\xa7\x12\x07([0-9.]+)", data)
+    if not m:
+        raise AssertionError("PRI Revision not found in der.pri")
+    return m.group(1).decode("ascii")
 traversal = "../" * 6 + "var/mobile/Library/Carrier Bundles/iPhone/Unicom_cn.bundle/overrides_D73_D74_D27_D28.der.pri"
 
-for model, (version, pri_hash) in MODELS.items():
+for model, pri_hash in MODELS.items():
     r = base / model
     manifest = json.loads((r / "payloads.json").read_text())
     for name, entry in manifest.items():
@@ -20,10 +29,13 @@ for model, (version, pri_hash) in MODELS.items():
         assert len(b) == entry["size"], f"{model}/{name}"
         assert hashlib.sha384(b).hexdigest() == entry["sha384"], f"{model}/{name}"
 
-    assert hashlib.sha384((r / "unicom.der.pri").read_bytes()).hexdigest() == pri_hash, model
+    pri = (r / "unicom.der.pri").read_bytes()
+    assert hashlib.sha384(pri).hexdigest() == pri_hash, model
+    version = pri_version(pri)
+    assert version in SUPPORTED_VERSIONS, f"{model}: unexpected PRI revision {version}"
     for name in ["unicom_72.0.1.plist", "unicom_73.0.plist"]:
         p = plistlib.loads((r / name).read_bytes())
-        assert p["DerPriFileVersion"] == version, f"{model}/{name}"
+        assert p["DerPriFileVersion"] == version, f"{model}/{name}: plist {p['DerPriFileVersion']} != der.pri {version}"
         assert p["DataIndicatorOverrideForNRMmwave"] == "NRCA", f"{model}/{name}"
         assert p["DerPriFileName"] == traversal, f"{model}/{name}"
         assert p["Show5GStandaloneSwitch"] is True and p["ShowVoNRSwitch"] is True, f"{model}/{name}"
